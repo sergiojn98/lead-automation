@@ -1,0 +1,272 @@
+{
+  "name": "Lead Automation — Pipeline Principal",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-pipeline",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-001",
+      "name": "Webhook — Nuevo Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "lead-pipeline"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-001",
+              "name": "lead_id",
+              "value": "={{ $json.body.lead_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-002",
+      "name": "Extraer lead_id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/pipeline/enrich/' + $('Webhook — Nuevo Lead').item.json.body.lead_id }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-003",
+      "name": "Etapa 1 — Enriquecer Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/pipeline/classify/' + $('Webhook — Nuevo Lead').item.json.body.lead_id }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-004",
+      "name": "Etapa 2 — Clasificar con IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.clasificacion }}",
+        "rules": {
+          "rules": [
+            {
+              "operation": "equal",
+              "value2": "hot"
+            },
+            {
+              "operation": "equal",
+              "value2": "warm"
+            },
+            {
+              "operation": "equal",
+              "value2": "cold"
+            }
+          ]
+        },
+        "fallbackOutput": "extra"
+      },
+      "id": "node-005",
+      "name": "Switch — Clasificación",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/pipeline/actions/' + $('Webhook — Nuevo Lead').item.json.body.lead_id }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-006",
+      "name": "Acciones — HOT",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1360, 80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \":fire: *Lead HOT detectado*\",\n  \"attachments\": [{\n    \"color\": \"#ff4444\",\n    \"fields\": [\n      { \"title\": \"Email\",     \"value\": \"{{ $('Etapa 2 — Clasificar con IA').item.json.email }}\",   \"short\": true },\n      { \"title\": \"Empresa\",   \"value\": \"{{ $('Etapa 2 — Clasificar con IA').item.json.empresa }}\", \"short\": true },\n      { \"title\": \"Cargo\",     \"value\": \"{{ $('Etapa 2 — Clasificar con IA').item.json.cargo }}\",   \"short\": true },\n      { \"title\": \"Score IA\",  \"value\": \"{{ $('Etapa 2 — Clasificar con IA').item.json.score }}/100\", \"short\": true },\n      { \"title\": \"Intención\", \"value\": \"{{ $('Etapa 2 — Clasificar con IA').item.json.intencion }}\" }\n    ]\n  }]\n}",
+        "options": {}
+      },
+      "id": "node-007",
+      "name": "Slack — Alerta HOT",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1580, 80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/pipeline/actions/' + $('Webhook — Nuevo Lead').item.json.body.lead_id }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-008",
+      "name": "Acciones — WARM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1360, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/pipeline/actions/' + $('Webhook — Nuevo Lead').item.json.body.lead_id }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-009",
+      "name": "Acciones — COLD",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1360, 520]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-002",
+              "name": "pipeline_estado",
+              "value": "descartado — sin clasificación válida",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-010",
+      "name": "Sin Clasificación — Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1360, 740]
+    }
+  ],
+  "connections": {
+    "Webhook — Nuevo Lead": {
+      "main": [
+        [
+          {
+            "node": "Extraer lead_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer lead_id": {
+      "main": [
+        [
+          {
+            "node": "Etapa 1 — Enriquecer Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etapa 1 — Enriquecer Lead": {
+      "main": [
+        [
+          {
+            "node": "Etapa 2 — Clasificar con IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etapa 2 — Clasificar con IA": {
+      "main": [
+        [
+          {
+            "node": "Switch — Clasificación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch — Clasificación": {
+      "main": [
+        [
+          {
+            "node": "Acciones — HOT",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acciones — WARM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acciones — COLD",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sin Clasificación — Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acciones — HOT": {
+      "main": [
+        [
+          {
+            "node": "Slack — Alerta HOT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "lead-automation"
+  }
+}

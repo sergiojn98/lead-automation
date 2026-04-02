@@ -1,0 +1,268 @@
+{
+  "name": "Lead Automation — Importación CSV",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "csv-import",
+        "responseMode": "onReceived",
+        "responseData": "noData"
+      },
+      "id": "csv-node-001",
+      "name": "Webhook — Recibir CSV",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "csv-import",
+      "notes": "Recibe: { \"leads\": [{email, nombre, empresa, cargo, telefono}, ...] }"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.leads",
+        "options": {}
+      },
+      "id": "csv-node-002",
+      "name": "Separar Leads",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-001",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "csv-node-003",
+      "name": "Filtrar — Email Válido",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.API_BASE_URL + '/leads/' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"email\":    \"{{ $json.email }}\",\n  \"nombre\":   \"{{ $json.nombre || '' }}\",\n  \"empresa\":  \"{{ $json.empresa || '' }}\",\n  \"telefono\": \"{{ $json.telefono || '' }}\",\n  \"cargo\":    \"{{ $json.cargo || '' }}\",\n  \"fuente\":   \"csv\"\n}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "csv-node-004",
+      "name": "Crear Lead en API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-002",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 201,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "csv-node-005",
+      "name": "Switch — Creado / Duplicado",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "csv-node-006",
+      "name": "Agregar Resultados",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-003",
+              "name": "total_creados",
+              "value": "={{ $json.data.length }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-004",
+              "name": "mensaje",
+              "value": "=Importación CSV completada: {{ $json.data.length }} leads creados",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "csv-node-007",
+      "name": "Resumen Importación",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \":page_facing_up: *Importación CSV completada*: {{ $json.total_creados }} leads creados y en pipeline\"\n}",
+        "options": {}
+      },
+      "id": "csv-node-008",
+      "name": "Slack — Resumen Importación",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1780, 300]
+    }
+  ],
+  "connections": {
+    "Webhook — Recibir CSV": {
+      "main": [
+        [
+          {
+            "node": "Separar Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar Leads": {
+      "main": [
+        [
+          {
+            "node": "Filtrar — Email Válido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar — Email Válido": {
+      "main": [
+        [
+          {
+            "node": "Crear Lead en API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Lead en API": {
+      "main": [
+        [
+          {
+            "node": "Switch — Creado / Duplicado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch — Creado / Duplicado": {
+      "main": [
+        [
+          {
+            "node": "Agregar Resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar Resultados": {
+      "main": [
+        [
+          {
+            "node": "Resumen Importación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumen Importación": {
+      "main": [
+        [
+          {
+            "node": "Slack — Resumen Importación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "lead-automation"
+  },
+  "tags": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "id": "tag-001",
+      "name": "lead-automation"
+    }
+  ]
+}
